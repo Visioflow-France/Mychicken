@@ -140,12 +140,14 @@ export default function OrdersTab({ locationId, variant = 'active' }: { location
   const { locations } = useLocationCtx();
 
   /* Alerte sonore + vibration à chaque NOUVELLE commande de CE
-     restaurant (pas celle de l'autre). La première réception
-     mémorise l'existant sans soner. */
+     restaurant (pas celle de l'autre, ni les demandes traiteur).
+     La première réception mémorise l'existant sans soner. */
   const seen = useRef<Set<string>>(new Set());
   const firstSnap = useRef(true);
   useEffect(() => {
-    const mine = locationId ? all.filter((o) => !o.locationId || o.locationId === locationId) : all;
+    const mine = locationId
+      ? all.filter((o) => o.type !== 'traiteur' && (!o.locationId || o.locationId === locationId))
+      : all.filter((o) => o.type !== 'traiteur');
     const fresh = mine.filter((o) => !seen.current.has(o.id));
     all.forEach((o) => seen.current.add(o.id)); // l'autre resto aussi : pas de son en retard
     if (firstSnap.current) {
@@ -157,10 +159,11 @@ export default function OrdersTab({ locationId, variant = 'active' }: { location
       navigator.vibrate?.([120, 80, 120]);
     }
   }, [all, locationId]);
-  /* Commandes du restaurant sélectionné (les anciennes sans locationId restent visibles) */
+  /* Commandes du restaurant sélectionné (les anciennes sans locationId
+     restent visibles ; les demandes traiteur sont dans leur onglet). */
   const orders = locationId
-    ? all.filter((o) => !o.locationId || o.locationId === locationId)
-    : all;
+    ? all.filter((o) => o.type !== 'traiteur' && (!o.locationId || o.locationId === locationId))
+    : all.filter((o) => o.type !== 'traiteur');
   const loc = locations.find((l) => l.id === locationId) || locations[0];
 
   const set = (o: Order, patch: { status?: OrderStatus; paid?: boolean }) =>

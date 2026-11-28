@@ -22,15 +22,17 @@ import ProductsTab from './ProductsTab';
 import CategoriesTab from './CategoriesTab';
 import PromosTab from './PromosTab';
 import OrdersTab from './OrdersTab';
+import CateringTab from './CateringTab';
 import SettingsTab from './SettingsTab';
 import LocationsTab from './LocationsTab';
 import { useLocationCtx } from '@/lib/location-store';
 
-type Tab = 'orders' | 'all-orders' | 'products' | 'categories' | 'promos' | 'restaurants' | 'settings';
+type Tab = 'orders' | 'all-orders' | 'catering' | 'products' | 'categories' | 'promos' | 'restaurants' | 'settings';
 
 const TABS: { id: Tab; label: string; icon: Parameters<typeof Icon>[0]['name'] }[] = [
   { id: 'orders', label: 'Commandes', icon: 'bag' },
   { id: 'all-orders', label: 'Toutes les commandes', icon: 'menu' },
+  { id: 'catering', label: 'Traiteur', icon: 'heart' },
   { id: 'products', label: 'Carte', icon: 'utensils' },
   { id: 'categories', label: 'Catégories', icon: 'menu' },
   { id: 'promos', label: 'Promos', icon: 'tag' },
@@ -354,6 +356,7 @@ export default function AdminApp() {
         {tab === 'promos' && <PromosTab draft={draft} mutate={mutate} />}
         {tab === 'orders' && <OrdersTab locationId={current.id} variant='active' />}
         {tab === 'all-orders' && <OrdersTab locationId={current.id} variant='all' />}
+        {tab === 'catering' && <CateringTab locationId={current.id} />}
         {tab === 'restaurants' && <LocationsTab />}
         {tab === 'settings' && <SettingsTab draft={draft} mutate={mutate} onReset={hardReset} />}
       </main>

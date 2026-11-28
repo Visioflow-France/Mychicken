@@ -125,6 +125,7 @@ export type FsDocRef = {
   set: (data: Record<string, unknown>) => Promise<void>;
   get: () => Promise<FsDocSnap>;
   update: (patch: Record<string, unknown>) => Promise<void>;
+  delete: () => Promise<void>;
 };
 
 export type FirestoreRestClient = {
@@ -180,11 +181,17 @@ export function createFirestoreRestClient(sa: ServiceAccount): FirestoreRestClie
     return { id, data: () => fromFsFields(fields) };
   }
 
+  async function deleteDoc(path: string): Promise<void> {
+    const res = await fetch(`${root}/${path}`, { method: 'DELETE', headers: await authHeaders() });
+    if (!res.ok && res.status !== 404) throw new Error(`Firestore delete ${path} échoué (${res.status})`);
+  }
+
   function docRef(path: string) {
     return {
       set: (data: Record<string, unknown>) => setDoc(path, data),
       get: () => getDoc(path),
       update: (patch: Record<string, unknown>) => updateDoc(path, patch),
+      delete: () => deleteDoc(path),
     };
   }
 

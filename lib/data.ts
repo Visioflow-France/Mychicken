@@ -141,6 +141,14 @@ export type Order = {
   fee: number; // frais de livraison
   serviceFee?: number; // frais de service en ligne (payés par le client)
   total: number;
+  /* Demande de devis TRAITEUR (baptêmes, mariages…) : pas de paiement
+     en ligne — l'onglet Commandes ignore ces demandes, l'onglet
+     Traiteur les affiche. status: nouvelle = à rappeler, terminee = traitée. */
+  type?: 'traiteur';
+  eventType?: string;
+  eventDate?: string;
+  guests?: number;
+  message?: string;
   promoCode?: string;
   customer: {
     name?: string;
@@ -157,6 +165,30 @@ export type Order = {
   };
   stripeSessionId?: string;
 };
+
+/* ---------- Traiteur : demandes de devis (baptêmes, mariages…) ----------
+   Pas de paiement en ligne : le client décrit son événement, la
+   demande arrive dans le dashboard du restaurant concerné, et le
+   restaurateur le rappelle (téléphone ou écrit) pour convenir du devis.
+   Stockées dans la collection « orders » avec type:'traiteur' (déjà
+   temps réel + règles existantes) — l'onglet Commandes les ignore. */
+export type CateringStatus = 'nouvelle' | 'traitee';
+
+export type CateringRequest = {
+  id: string;
+  createdAt: number;
+  locationId: string; // persan | saint-mard → le dashboard destinataire
+  name: string;
+  phone: string;
+  email?: string;
+  eventType: string; // Baptême, Mariage, Anniversaire, Entreprise, Autre
+  eventDate?: string; // date souhaitée (YYYY-MM-DD)
+  guests?: number; // nombre de convives
+  message: string; // ce que le client veut
+  status: CateringStatus;
+};
+
+export const CATERING_EVENTS = ['Baptême', 'Mariage', 'Anniversaire', 'Entreprise', 'Autre occasion'] as const;
 
 export const CATEGORIES: Category[] = [
   { id: 'menus', num: '01', label: 'Nos Menus' },
