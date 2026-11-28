@@ -98,6 +98,10 @@ export type Product = {
   img: string;
   desc: string;
   available?: boolean; // false = épuisé (affiché grisé, commande bloquée)
+  /* État PAR RESTAURANT : « épuisé » et « mise en avant » sont
+     indépendants pour Persan et Saint-Mard (ex. épuisé à Saint-Mard,
+     disponible à Persan). Champ absent = suit la valeur commune. */
+  loc?: Record<string, { available?: boolean; popular?: boolean }>;
   /* Menus : ce que le client doit choisir en guise de contenu inclus
      (n accompagnements + n boissons, sans supplément). */
   incl?: { sides: number; drinks: number };
@@ -362,6 +366,17 @@ export function promoPrice(base: number, promo?: ProductPromo): number {
   if (promo.type === 'percent') return round2(base * (1 - clamp(promo.value, 0, 100) / 100));
   if (promo.type === 'amount') return round2(Math.max(0, base - promo.value));
   return round2(Math.max(0, promo.value)); // prix fixe
+}
+
+/* État EFFECTIF d'un produit pour UN restaurant : « épuisé » et
+   « mise en avant » sont indépendants par resto (champ loc), avec
+   repli sur la valeur commune si le resto n'a rien décidé. */
+export function productState(p: Product, locId?: string | null): { available: boolean; popular: boolean } {
+  const o = (locId && p.loc?.[locId]) || {};
+  return {
+    available: o.available === undefined ? p.available !== false : o.available,
+    popular: o.popular === undefined ? Boolean(p.popular) : o.popular,
+  };
 }
 
 export const round2 = (n: number) => Math.round((n + Number.EPSILON) * 100) / 100;

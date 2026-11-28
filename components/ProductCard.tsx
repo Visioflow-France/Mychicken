@@ -6,15 +6,18 @@ import SmartImg from './SmartImg';
 import Icon from './Icon';
 import AddOptions from './AddOptions';
 import { useMenu } from '@/lib/menu-store';
-import { fmt, type Product } from '@/lib/data';
+import { useLocationCtx } from '@/lib/location-store';
+import { fmt, productState, type Product } from '@/lib/data';
 
 export default function ProductCard({ p }: { p: Product }) {
   const { effective } = useMenu();
+  const { locationId } = useLocationCtx();
   /* Bouton « Ajouter » sur lequel la bulle d'options vient s'ancrer */
   const [anchor, setAnchor] = useState<HTMLButtonElement | null>(null);
 
   const price = effective(p);
-  const soldOut = p.available === false;
+  /* Épuisé/mis en avant : propre au restaurant consulté. */
+  const soldOut = !productState(p, locationId).available;
 
   /* Le halo doré de la carte suit le pointeur (variables --mx/--my) */
   const onMove = (e: React.PointerEvent<HTMLElement>) => {

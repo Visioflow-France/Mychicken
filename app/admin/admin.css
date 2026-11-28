@@ -376,6 +376,9 @@
   .ap-row{gap:.7rem}
   .ap-actions{flex:0 0 auto}
   .ap-thumb{width:52px;height:52px}
+  /* Catégories : le nom garde toute sa largeur (avant, il était compressé
+      entre le n° et le compteur → lettres empilées verticalement). */
+  .ap-rename{flex:1 1 100%}
 
   /* Modales */
   .modal{max-height:92vh}

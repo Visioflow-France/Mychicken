@@ -7,6 +7,8 @@ import Icon from './Icon';
 import { useCart } from '@/lib/cart';
 import { useToast } from '@/lib/toast';
 import { useMenu } from '@/lib/menu-store';
+import { useLocationCtx } from '@/lib/location-store';
+import { productState } from '@/lib/data';
 import { fmt, recipeImg, type Product } from '@/lib/data';
 
 /* ================================================================
@@ -39,6 +41,7 @@ export default function AddOptions({
   onClose: () => void;
 }) {
   const { menu, effective, priceOf } = useMenu();
+  const { locationId } = useLocationCtx();
   const { add } = useCart();
   const toast = useToast();
   const [picked, setPicked] = useState<Record<string, boolean>>({});
@@ -112,11 +115,11 @@ export default function AddOptions({
   const inclChoices = useMemo(
     () => ({
       accompagnements: menu.products.filter(
-        (p) => p.cat === 'accompagnements' && p.available !== false
+        (p) => p.cat === 'accompagnements' && productState(p, locationId).available
       ),
-      boissons: menu.products.filter((p) => p.cat === 'boissons' && p.available !== false),
+      boissons: menu.products.filter((p) => p.cat === 'boissons' && productState(p, locationId).available),
     }),
-    [menu.products]
+    [menu.products, locationId]
   );
 
   /* Groupes alimentés par la carte en temps réel — on ne propose pas
@@ -127,10 +130,10 @@ export default function AddOptions({
       OPTION_GROUPS.map((g) => ({
         ...g,
         items: menu.products.filter(
-          (p) => p.cat === g.cat && p.id !== product.id && p.available !== false
+          (p) => p.cat === g.cat && p.id !== product.id && productState(p, locationId).available
         ),
       })).filter((g) => g.items.length > 0 && product.cat !== g.cat),
-    [menu.products, product]
+    [menu.products, product, locationId]
   );
 
   const price = effective(product);

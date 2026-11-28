@@ -2,7 +2,7 @@ import { NextResponse } from 'next/server';
 import { getAdminDb, getServerMenu } from '@/lib/server/firebase-admin';
 import { getStripe as stripeClient, getConnectAccount } from '@/lib/server/stripe';
 import { ORDERS_COLLECTION } from '@/lib/firebase';
-import { LOCATIONS, clamp, orderPrefix, promoPrice, round2, serviceStart, type Order, type OrderItem, type OrderMode } from '@/lib/data';
+import { LOCATIONS, clamp, orderPrefix, productState, promoPrice, round2, serviceStart, type Order, type OrderItem, type OrderMode } from '@/lib/data';
 
 export const dynamic = 'force-dynamic';
 
@@ -116,7 +116,9 @@ export async function POST(req: Request) {
   const items: OrderItem[] = [];
   for (const line of body.items) {
     const p = menu.products.find((x) => x.id === line.id);
-    if (!p || p.available === false) continue;
+    /* Épuisé s'apprécie pour LE restaurant commandé (un plat peut être
+       épuisé à Saint-Mard et vendu à Persan). */
+    if (!p || !productState(p, location.id).available) continue;
     const qty = clamp(Math.floor(line.qty || 0), 0, 50);
     if (qty > 0) {
       // Taille choisie (Tasty Crousty M/L/XL) : prix dédié, libellé distinct

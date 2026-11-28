@@ -3,7 +3,7 @@
 import { useMemo, useState } from 'react';
 import Icon from '@/components/Icon';
 import { useToast } from '@/lib/toast';
-import { fmt, promoPrice, type MenuData, type Product } from '@/lib/data';
+import { fmt, productState, promoPrice, type MenuData, type Product } from '@/lib/data';
 import variants from '@/lib/photo-variants.json';
 
 /* Bibliothèque photo locale (public/photos, livrée avec le site —
@@ -27,14 +27,15 @@ const emptyProduct = (cat: string): Product => ({
   available: true,
 });
 
-export default function ProductsTab({ draft, mutate }: { draft: MenuData; mutate: Mutate }) {
+export default function ProductsTab({ draft, mutate, locationId: locId }: { draft: MenuData; mutate: Mutate; locationId?: string }) {
   const toast = useToast();
   const [filterCat, setFilterCat] = useState('all');
   const [search, setSearch] = useState('');
   const [editing, setEditing] = useState<Product | null>(null); // produit en cours d'édition (copie)
   const [isNew, setIsNew] = useState(false);
   const [photoSearch, setPhotoSearch] = useState('');
-
+  /* État par resto pour l'affichage des pastilles et boutons. */
+  const stateOf = (p: Product) => productState(p, locId);
   const rows = useMemo(() => {
     const q = search.trim().toLowerCase();
     return draft.products
@@ -83,12 +84,19 @@ export default function ProductsTab({ draft, mutate }: { draft: MenuData; mutate
     toast('Produit supprimé du brouillon');
   };
 
+  /* Bascules « best-seller » et « épuisé » : PROPRES au restaurant
+     ouvert (champ loc) — Saint-Mard peut épuiser un plat que Persan
+     vend encore. Le reste (nom, prix, photo…) reste commun. */
   const toggle = (id: string, field: 'popular' | 'available') =>
     mutate((d) => ({
       ...d,
-      products: d.products.map((p) =>
-        p.id === id ? { ...p, [field]: field === 'available' ? p.available !== false ? false : true : !p.popular } : p
-      ),
+      products: d.products.map((p) => {
+        if (p.id !== id) return p;
+        if (!locId) return { ...p, [field]: field === 'available' ? p.available !== false ? false : true : !p.popular };
+        const cur = productState(p, locId);
+        const next = field === 'available' ? !cur.available : !cur.popular;
+        return { ...p, loc: { ...(p.loc || {}), [locId]: { ...(p.loc?.[locId] || {}), [field]: next } } };
+      }),
     }));
 
   const setPromo = (id: string, promo: MenuData['promos'][string] | undefined) =>
@@ -143,8 +151,8 @@ export default function ProductsTab({ draft, mutate }: { draft: MenuData; mutate
                 <b>{p.name}</b>
                 <span className="ap-cat">
                   {catLabel(p.cat)}
-                  {p.popular && <i className="chip gold">Best-seller</i>}
-                  {p.available === false && <i className="chip red">Épuisé</i>}
+                  {stateOf(p).popular && <i className="chip gold">Best-seller</i>}
+                  {!stateOf(p).available && <i className="chip red">Épuisé</i>}
                   {promo && <i className="chip green">Promo {fmt(finalPrice)}</i>}
                 </span>
               </div>
@@ -155,17 +163,17 @@ export default function ProductsTab({ draft, mutate }: { draft: MenuData; mutate
               <div className="ap-actions">
                 <button
                   className="icon-btn"
-                  title={p.popular ? 'Retirer des best-sellers' : 'Marquer best-seller'}
+                  title={stateOf(p).popular ? 'Retirer des best-sellers (ce restaurant)' : 'Marquer best-seller (ce restaurant)'}
                   onClick={() => toggle(p.id, 'popular')}
                 >
                   <Icon name="heart" size={15} />
                 </button>
                 <button
                   className="icon-btn"
-                  title={p.available === false ? 'Remettre en vente' : 'Marquer épuisé'}
+                  title={!stateOf(p).available ? 'Remettre en vente (ce restaurant)' : 'Marquer épuisé (ce restaurant)'}
                   onClick={() => toggle(p.id, 'available')}
                 >
-                  <Icon name={p.available === false ? 'close' : 'check'} size={15} />
+                  <Icon name={!stateOf(p).available ? 'close' : 'check'} size={15} />
                 </button>
                 <button
                   className="icon-btn edit"
@@ -175,7 +183,7 @@ export default function ProductsTab({ draft, mutate }: { draft: MenuData; mutate
                     setIsNew(false);
                   }}
                 >
-                  <Icon name="menu" size={15} />
+                  <Icon name="edit" size={15} />
                 </button>
                 <button className="icon-btn danger" title="Supprimer" onClick={() => remove(p)}>
                   <Icon name="trash" size={15} />
@@ -329,18 +337,32 @@ export default function ProductsTab({ draft, mutate }: { draft: MenuData; mutate
                 <label className="check-opt">
                   <input
                     type="checkbox"
-                    checked={Boolean(editing.popular)}
-                    onChange={(e) => setEditing({ ...editing, popular: e.target.checked })}
+                    checked={productState(editing, locId).popular}
+                    onChange={(e) => {
+                      const on = e.target.checked;
+                      setEditing(
+                        locId
+                          ? { ...editing, loc: { ...(editing.loc || {}), [locId]: { ...(editing.loc?.[locId] || {}), popular: on } } }
+                          : { ...editing, popular: on }
+                      );
+                    }}
                   />
-                  Best-seller
+                  Best-seller{locId ? ' (ce restaurant)' : ''}
                 </label>
                 <label className="check-opt">
                   <input
                     type="checkbox"
-                    checked={editing.available !== false}
-                    onChange={(e) => setEditing({ ...editing, available: e.target.checked })}
+                    checked={productState(editing, locId).available}
+                    onChange={(e) => {
+                      const on = e.target.checked;
+                      setEditing(
+                        locId
+                          ? { ...editing, loc: { ...(editing.loc || {}), [locId]: { ...(editing.loc?.[locId] || {}), available: on } } }
+                          : { ...editing, available: on }
+                      );
+                    }}
                   />
-                  Disponible à la vente
+                  Disponible à la vente{locId ? ' (ce restaurant)' : ''}
                 </label>
               </div>
 

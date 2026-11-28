@@ -351,7 +351,7 @@ export default function AdminApp() {
       </nav>
 
       <main className="admin-main">
-        {tab === 'products' && <ProductsTab draft={draft} mutate={mutate} />}
+        {tab === 'products' && <ProductsTab draft={draft} mutate={mutate} locationId={current.id} />}
         {tab === 'categories' && <CategoriesTab draft={draft} mutate={mutate} />}
         {tab === 'promos' && <PromosTab draft={draft} mutate={mutate} />}
         {tab === 'orders' && <OrdersTab locationId={current.id} variant='active' />}
