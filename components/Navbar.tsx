@@ -10,9 +10,9 @@ import Icon from './Icon';
 const LINKS = [
   { href: '/', label: 'Accueil' },
   { href: '/la-carte', label: 'Carte' },
-  { href: '/traiteur', label: 'Traiteur' },
   { href: '/notre-histoire', label: 'Histoire' },
   { href: '/contact', label: 'Contact' },
+  { href: '/traiteur', label: 'Traiteur' },
 ];
 
 export default function Navbar() {
