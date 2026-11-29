@@ -80,8 +80,6 @@ export default function SettingsTab({
     setConnecting(false);
   };
 
-  const num = (v: string) => Math.round(Number(v.replace(',', '.')) * 100) / 100;
-
   return (
     <div className="admin-stack">
       <section className="admin-panel">
@@ -102,33 +100,9 @@ export default function SettingsTab({
           Frais de livraison, minimum de commande et horaires : réglés <b>par restaurant</b> dans l&apos;onglet
           « Restaurants ».
         </p>
-
-        <div className="form-grid">
-          <div className="f-group">
-            <label>Commission service en ligne (%)</label>
-            <input
-              type="number"
-              step="0.5"
-              min="0"
-              max="30"
-              value={draft.config.platformPct ?? 0}
-              onChange={(e) => mutate((d) => ({ ...d, config: { ...d.config, platformPct: Math.min(30, Math.max(0, num(e.target.value))) } }))}
-            />
-            <small className="f-help">Ajoutée au client en plus du panier. Le restaurant garde 100 % de son panier et de ses frais de livraison.</small>
-          </div>
-          <div className="f-group">
-            <label>Dont fondue dans la livraison (%)</label>
-            <input
-              type="number"
-              step="5"
-              min="0"
-              max="100"
-              value={draft.config.platformInDeliveryPct ?? 40}
-              onChange={(e) => mutate((d) => ({ ...d, config: { ...d.config, platformInDeliveryPct: Math.min(100, Math.max(0, num(e.target.value))) } }))}
-            />
-            <small className="f-help">Part de la commission incluse dans les frais de livraison affichés (en livraison) ; le reste s&apos;affiche en « frais de service en ligne ». À emporter : tout en frais de service.</small>
-          </div>
-        </div>
+        {/* Les % de commission (platformPct, platformInDeliveryPct) sont
+            volontairement NON affichés ici : infos sensibles de la
+            plateforme, modifiables uniquement via la config Firestore. */}
       </section>
 
       <section className="admin-panel">
