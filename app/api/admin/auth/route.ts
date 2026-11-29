@@ -40,6 +40,27 @@ export async function GET(req: Request) {
 
 type LookupResponse = { users?: { email?: string; disabled?: boolean }[] };
 
+/* ---- Anti-force-brute (mémoire par isolat, best effort Workers) ----
+   Après 6 échecs, l'IP est bloquée 10 minutes. */
+const attempts = new Map<string, { count: number; until: number }>();
+
+function clientIp(req: Request): string {
+  return (req.headers.get('cf-connecting-ip') || 'local').slice(0, 64);
+}
+
+function isRateLimited(ip: string): boolean {
+  const a = attempts.get(ip);
+  return Boolean(a && a.until > Date.now());
+}
+
+function recordFailure(ip: string): void {
+  const now = Date.now();
+  if (attempts.size > 1000) attempts.clear(); // garde-fou mémoire
+  const a = attempts.get(ip);
+  const count = a && a.until > now ? a.count + 1 : 1;
+  attempts.set(ip, { count: count >= 6 ? 0 : count, until: now + (count >= 6 ? 10 * 60 * 1000 : 15 * 60 * 1000) });
+}
+
 /** Vérifie un ID token Firebase auprès de Google. Renvoie l'e-mail du compte. */
 async function verifyFirebaseToken(token: string): Promise<string | null> {
   const key = process.env.NEXT_PUBLIC_FIREBASE_API_KEY;
@@ -59,6 +80,10 @@ async function verifyFirebaseToken(token: string): Promise<string | null> {
 export async function POST(req: Request) {
   const body = (await req.json().catch(() => ({}))) as { password?: string; firebaseToken?: string };
   const mode = authMode();
+  const ip = clientIp(req);
+  if (isRateLimited(ip)) {
+    return NextResponse.json({ ok: false, error: 'Trop de tentatives — réessayez dans 10 minutes' }, { status: 429 });
+  }
 
   /* ---- Connexion Firebase Auth ---- */
   if (typeof body.firebaseToken === 'string' && body.firebaseToken) {
@@ -67,6 +92,7 @@ export async function POST(req: Request) {
     }
     const email = await verifyFirebaseToken(body.firebaseToken);
     if (!email) {
+      recordFailure(ip);
       return NextResponse.json({ ok: false, error: 'Identifiants incorrects ou session expirée' }, { status: 401 });
     }
     if (!allowedEmails().includes(email)) {
@@ -85,6 +111,7 @@ export async function POST(req: Request) {
   }
   const { password } = body;
   if (!password || password !== expectedPassword()) {
+    recordFailure(ip);
     return NextResponse.json({ ok: false, error: 'Mot de passe incorrect' }, { status: 401 });
   }
   return NextResponse.json(

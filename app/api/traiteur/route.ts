@@ -17,8 +17,25 @@ export const dynamic = 'force-dynamic';
 
 const clean = (v: unknown, max: number) => String(v ?? '').trim().slice(0, max);
 
+/* Anti-spam (mémoire par isolat) : 5 demandes par IP et par heure. */
+const hits = new Map<string, { n: number; until: number }>();
+function spamLimited(ip: string): boolean {
+  const now = Date.now();
+  const h = hits.get(ip);
+  if (!h || h.until <= now) {
+    if (hits.size > 1000) hits.clear();
+    hits.set(ip, { n: 1, until: now + 60 * 60 * 1000 });
+    return false;
+  }
+  h.n += 1;
+  return h.n > 5;
+}
+
 /** Créer une demande de devis (formulaire public). */
 export async function POST(req: Request) {
+  if (spamLimited((req.headers.get('cf-connecting-ip') || 'local').slice(0, 64))) {
+    return NextResponse.json({ error: 'Trop de demandes — réessayez dans une heure' }, { status: 429 });
+  }
   const body = (await req.json().catch(() => null)) as Record<string, unknown> | null;
   if (!body) return NextResponse.json({ error: 'Requête invalide' }, { status: 400 });
 
