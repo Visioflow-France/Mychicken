@@ -357,7 +357,7 @@ export default function AdminApp() {
         {tab === 'orders' && <OrdersTab locationId={current.id} variant='active' />}
         {tab === 'all-orders' && <OrdersTab locationId={current.id} variant='all' />}
         {tab === 'catering' && <CateringTab locationId={current.id} />}
-        {tab === 'restaurants' && <LocationsTab />}
+        {tab === 'restaurants' && <LocationsTab locationId={current.id} />}
         {tab === 'settings' && <SettingsTab draft={draft} mutate={mutate} onReset={hardReset} />}
       </main>
 

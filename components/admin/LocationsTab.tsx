@@ -1,14 +1,12 @@
 'use client';
 
 /* ================================================================
-   RESTAURANTS — fiches des deux établissements.
+   RESTAURANT — fiche de L'ÉTABLISSEMENT affiché uniquement.
    Horaires, téléphone, frais/minimum de livraison, zones CP et
-   ouvert/fermé sont indépendants pour chaque resto. La carte est
-   commune (onglets Carte / Catégories / Promos).
-
-   SYNCHRO : quand un champ identique dans les deux restos est
-   modifié d'un seul côté (horaires, frais, minimum, zones, ouvert),
-   la publication demande s'il faut l'appliquer aux deux.
+   ouvert/fermé. L'autre restaurant se règle depuis SON dashboard
+   (sous-domaine dédié) — sa fiche est republiée à l'identique,
+   jamais modifiable d'ici. La carte est commune (onglets Carte /
+   Catégories / Promos).
    ================================================================ */
 
 import { useEffect, useMemo, useState } from 'react';
@@ -20,33 +18,38 @@ import type { RestaurantLocation } from '@/lib/data';
 
 const num = (v: string) => Math.round(Number(v.replace(',', '.')) * 100) / 100;
 
-/* Champs potentuellement partagés entre les deux restaurants */
-const SHARED_FIELDS: { key: keyof RestaurantLocation; label: string }[] = [
-  { key: 'hours', label: 'Horaires' },
-  { key: 'deliveryFee', label: 'Frais de livraison' },
-  { key: 'minDelivery', label: 'Minimum de livraison' },
-  { key: 'deliveryZones', label: 'Zones livrées' },
-  { key: 'open', label: 'Ouvert / fermé' },
-];
+/* « 77230, 77410 ; 77270 » → ['77230','77410','77270']. Tolère tout
+   séparateur (virgule, espace, point-virgule), ignore lettres et doublons.
+   Le texte saisi reste brut dans le champ (zoneText) : la virgule tapée
+   ne doit jamais être « mangée » par le parsing. */
+const parseZones = (text: string): string[] => {
+  const seen = new Set<string>();
+  const out: string[] = [];
+  for (const tok of text.split(/[,;\s]+/)) {
+    const z = tok.replace(/\D/g, '');
+    if (!z || seen.has(z)) continue;
+    seen.add(z);
+    out.push(z);
+  }
+  return out;
+};
 
-export default function LocationsTab() {
+export default function LocationsTab({ locationId }: { locationId: string }) {
   const toast = useToast();
   const { locations: live } = useLocationCtx();
   const [draft, setDraft] = useState<RestaurantLocation[]>(live);
+  /* Texte brut du champ zones — c'est LUI qu'affiche l'input ; le
+     tableau deliveryZones en est dérivé au parsing. */
+  const [zoneText, setZoneText] = useState<Record<string, string>>(() =>
+    Object.fromEntries(live.map((l) => [l.id, l.deliveryZones.join(', ')]))
+  );
   const [publishing, setPublishing] = useState(false);
-  /* null = pas de question posée ; sinon liste des champs à
-     éventuellement copier sur l'autre restaurant. */
-  const [syncAsk, setSyncAsk] = useState<{ from: RestaurantLocation; fields: string[] } | null>(null);
-  /* Vrai après « Non, seulement ce resto » : on publie sans re-poser
-     la question pour ce brouillon. */
-  const [skipAsk, setSkipAsk] = useState(false);
 
   /* Le brouillon suit les fiches live tant qu'il n'y a pas de modifications */
   useEffect(() => {
     setDraft((d) => {
       if (JSON.stringify(d) === JSON.stringify(live)) {
-        setSyncAsk(null);
-        setSkipAsk(false);
+        setZoneText(Object.fromEntries(live.map((l) => [l.id, l.deliveryZones.join(', ')])));
         return live;
       }
       return d;
@@ -58,34 +61,11 @@ export default function LocationsTab() {
   const mutate = (id: string, patch: Partial<RestaurantLocation>) =>
     setDraft((d) => d.map((l) => (l.id === id ? { ...l, ...patch } : l)));
 
-  /* Champs qui étaient identiques dans les deux restos et que l'on
-     vient de changer d'un seul côté → candidats à la synchro. */
-  const sharedChanges = useMemo(() => {
-    if (draft.length !== 2 || live.length !== 2) return null;
-    const [a, b] = draft;
-    const [la, lb] = live;
-    const from = JSON.stringify(la) !== JSON.stringify(a) ? { d: a, l: la, o: { d: b, l: lb } } : null;
-    const to = JSON.stringify(lb) !== JSON.stringify(b) ? { d: b, l: lb, o: { d: a, l: la } } : null;
-    const side = from ?? to;
-    if (!side || (from && to)) return null; // modifié des deux côtés : impossible de deviner
-    const fields = SHARED_FIELDS.filter(({ key }) => {
-      const wasSynced = JSON.stringify(side.l[key]) === JSON.stringify(side.o.l[key]);
-      const changed = JSON.stringify(side.d[key]) !== JSON.stringify(side.l[key]);
-      return wasSynced && changed;
-    }).map((f) => f.label);
-    return fields.length ? { city: side.d.city, fields } : null;
-  }, [draft, live]);
-
   const publish = async () => {
-    if (sharedChanges && !syncAsk && !skipAsk) {
-      setSyncAsk({ from: draft.find((l) => l.city === sharedChanges.city)!, fields: sharedChanges.fields });
-      return;
-    }
     setPublishing(true);
     try {
       await publishLocations(draft);
-      toast('Fiches restaurants publiées !');
-      setSyncAsk(null);
+      toast('Fiche du restaurant publiée !');
     } catch (e) {
       toast(e instanceof Error ? e.message : 'Publication impossible');
     } finally {
@@ -93,24 +73,16 @@ export default function LocationsTab() {
     }
   };
 
-  /* Applique les champs communs modifiés sur l'autre restaurant */
-  const applyToBoth = () => {
-    if (!syncAsk) return;
-    const from = syncAsk.from;
-    const keys = SHARED_FIELDS.filter((f) => syncAsk.fields.includes(f.label)).map((f) => f.key);
-    setDraft((d) => d.map((l) => (l.id === from.id ? l : { ...l, ...Object.fromEntries(keys.map((k) => [k, from[k]])) })));
-    setSyncAsk(null);
-    toast('Reporté sur l\u2019autre restaurant — publiez pour appliquer');
-  };
+  const l = draft.find((x) => x.id === locationId);
 
   return (
     <div className="admin-stack">
       <p className="ap-help">
-        Ces fiches alimentent la popup de choix, le footer, la page contact et les frais de livraison.
-        La carte est commune aux deux restaurants.
+        Cette fiche alimente la popup de choix, le footer, la page contact et les frais de livraison de votre
+        restaurant. La carte est commune aux deux établissements.
       </p>
 
-      {draft.map((l) => (
+      {l && (
         <section className="admin-panel" key={l.id}>
           <h3 className="ap-title">
             <Icon name="pin" size={16} /> My Chicken {l.city}
@@ -155,52 +127,33 @@ export default function LocationsTab() {
               <label>Zones livrées (codes postaux, séparés par des virgules)</label>
               <input
                 type="text"
-                value={l.deliveryZones.join(', ')}
-                onChange={(e) =>
-                  mutate(l.id, {
-                    deliveryZones: e.target.value.split(',').map((z) => z.trim()).filter(Boolean),
-                  })
-                }
+                inputMode="numeric"
+                value={zoneText[l.id] ?? ''}
+                onChange={(e) => {
+                  const text = e.target.value;
+                  setZoneText((z) => ({ ...z, [l.id]: text }));
+                  mutate(l.id, { deliveryZones: parseZones(text) });
+                }}
               />
             </div>
           </div>
         </section>
-      ))}
-
-      {/* Question de synchronisation : champ commun modifié d'un seul côté */}
-      {syncAsk && (
-        <div className="modal-overlay" role="dialog" aria-modal="true" aria-label="Synchroniser les deux restaurants ?">
-          <div className="modal sync-ask">
-            <div className="modal-head">
-              <h3>Appliquer aussi à l&apos;autre restaurant ?</h3>
-            </div>
-            <div className="modal-body">
-              <p>
-                Vous avez modifié <b>{syncAsk.fields.join(', ')}</b> pour <b>My Chicken {syncAsk.from.city}</b>.
-                Ces informations étaient identiques dans les deux restaurants.
-              </p>
-              <p>Mettre à jour aussi l&apos;autre établissement ?</p>
-            </div>
-            <div className="modal-foot">
-              <button className="btn btn-ghost" onClick={() => { setSyncAsk(null); setSkipAsk(true); }}>
-                Non, seulement {syncAsk.from.city}
-              </button>
-              <button className="btn btn-solid" onClick={applyToBoth}>
-                Oui, les deux restaurants
-              </button>
-            </div>
-          </div>
-        </div>
       )}
 
       {dirty && (
         <div className="admin-publish-bar">
           <span>
-            <b>Modifications non publiées</b> — les fiches en ligne sont inchangées pour l&apos;instant.
-            {sharedChanges && ' ⚠️ Un champ commun a été modifié d\'un seul côté.'}
+            <b>Modifications non publiées</b> — la fiche en ligne est inchangée pour l'instant.
           </span>
           <div className="apb-actions">
-            <button className="btn btn-ghost" onClick={() => setDraft(live)} disabled={publishing}>
+            <button
+              className="btn btn-ghost"
+              onClick={() => {
+                setDraft(live);
+                setZoneText(Object.fromEntries(live.map((x) => [x.id, x.deliveryZones.join(', ')])));
+              }}
+              disabled={publishing}
+            >
               Annuler
             </button>
             <button className="btn btn-solid" onClick={publish} disabled={publishing}>
