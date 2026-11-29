@@ -255,31 +255,43 @@ export async function POST(req: Request) {
     }
 
     const appFee = platformFeeCents(euro(total), acct, euro(clientFees));
+    /* CHARGE DE DESTINATION (montage officiel Stripe Connect) :
+       la session vit sur le compte plateforme, l'argent part
+       directement sur le compte du resto (transfer_data.destination),
+       et la commission reste sur la plateforme (application_fee_amount).
+       Les deux se placent DANS payment_intent_data. */
     const sessionParams = {
       mode: 'payment',
       locale: 'fr',
       line_items: lineItems as never,
       ...(couponId ? { discounts: [{ coupon: couponId }] } : {}),
-      ...(appFee ? { application_fee_amount: appFee } : {}),
+      ...(acct
+        ? {
+            payment_intent_data: {
+              transfer_data: { destination: acct },
+              ...(appFee ? { application_fee_amount: appFee } : {}),
+            },
+          }
+        : {}),
       success_url: `${origin}/commander?paid=1&location=${location.id}&session_id={CHECKOUT_SESSION_ID}`,
       cancel_url: `${origin}/commander?canceled=1`,
       /* ref = docId Firestore : c'est LUI que le webhook utilise pour
          marquer la commande payée (num n'est que le numéro affiché). */
       metadata: { num, phone, mode, locationId: location.id, ref: docId },
     };
-    /* Le client DOIT toujours pouvoir payer : si la plateforme n'a pas
-       encore activé les frais Connect chez Stripe (« parameter_unknown »
-       sur application_fee_amount), on retente SANS commission — elle
-       reprendra automatiquement dès l'activation. */
+    /* Le client DOIT toujours pouvoir payer : si Stripe refuse la
+       commission, on retente SANS commission (destination conservée). */
     let session;
     try {
-      session = await stripe.checkout.sessions.create(sessionParams, acct ? { stripeAccount: acct } : undefined);
+      session = await stripe.checkout.sessions.create(sessionParams);
     } catch (e) {
       const msg = e instanceof Error ? e.message : String(e);
       if (appFee && msg.includes('application_fee_amount')) {
-        console.warn('[checkout] frais Connect non activés chez Stripe — paiement SANS commission cette fois');
-        const { application_fee_amount: _drop, ...sansFee } = sessionParams as Record<string, unknown>;
-        session = await stripe.checkout.sessions.create(sansFee as never, acct ? { stripeAccount: acct } : undefined);
+        console.warn('[checkout] commission refusée par Stripe — paiement SANS commission cette fois');
+        const retry = { ...(sessionParams as Record<string, unknown>) };
+        const pid = (retry.payment_intent_data || {}) as Record<string, unknown>;
+        delete pid.application_fee_amount;
+        session = await stripe.checkout.sessions.create(retry as never);
       } else {
         throw e;
       }
@@ -333,27 +345,16 @@ export async function POST(req: Request) {
   }
 }
 
-/** Vérification après retour de Stripe : ?session_id=…&location=… */
+/** Vérification après retour de Stripe : ?session_id=… */
 export async function GET(req: Request) {
   const params = new URL(req.url).searchParams;
   const sessionId = params.get('session_id');
-  /* Le restaurant est renvoyé dans l'URL de retour : nécessaire pour
-     relire la session sur le bon compte Connect. */
-  const locId = params.get('location') || undefined;
   if (!sessionId) return NextResponse.json({ error: 'session_id manquant' }, { status: 400 });
   const stripe = await getStripe();
   if (!stripe) return NextResponse.json({ error: 'stripe_not_configured' }, { status: 503 });
-  const acct = await stripeAccountFor(locId);
   try {
-    let session;
-    try {
-      session = await stripe.checkout.sessions.retrieve(sessionId, undefined, acct ? { stripeAccount: acct } : undefined);
-    } catch {
-      if (!acct) throw new Error('not_found');
-      // Filet de sécurité : session peut-être liée à l'autre compte (changement
-      // de restaurant entre la commande et le retour de Stripe)
-      session = await stripe.checkout.sessions.retrieve(sessionId);
-    }
+    /* Charges de destination : la session vit sur le compte plateforme. */
+    const session = await stripe.checkout.sessions.retrieve(sessionId);
     return NextResponse.json({
       paid: session.payment_status === 'paid',
       num: session.metadata?.num || null,
