@@ -26,29 +26,37 @@ const timeFmt = (ts: number) =>
 
 const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 
-/* « Ding-dong » WebAudio (aucun fichier audio requis) — le dashboard
-   reste ouvert au comptoir : on entend les nouvelles commandes sans
-   regarder l'écran. Peut nécessiter une interaction préalable
-   (écran de connexion) selon le navigateur. */
+/* Sonnerie FORTE (WebAudio, aucun fichier requis) : « ding-dong »
+   aigu répété 3 fois, deux oscillateurs superposés pour percer le
+   bruit de la cuisine. Le dashboard reste ouvert au comptoir : on
+   entend les nouvelles commandes sans regarder l'écran. Peut
+   nécessiter une interaction préalable (écran de connexion) selon
+   le navigateur. */
 function beep() {
   try {
     const Ctx = window.AudioContext || (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
     if (!Ctx) return;
     const ctx = new Ctx();
     void ctx.resume().catch(() => {});
-    const t0 = ctx.currentTime;
-    const osc = ctx.createOscillator();
-    const gain = ctx.createGain();
-    osc.type = 'sine';
-    osc.frequency.setValueAtTime(880, t0);
-    osc.frequency.setValueAtTime(660, t0 + 0.22);
-    gain.gain.setValueAtTime(0.0001, t0);
-    gain.gain.exponentialRampToValueAtTime(0.3, t0 + 0.03);
-    gain.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.55);
-    osc.connect(gain).connect(ctx.destination);
-    osc.start(t0);
-    osc.stop(t0 + 0.6);
-    osc.onended = () => void ctx.close().catch(() => {});
+    const NOTES: [number, number][] = [
+      [1245, 0.0], [932, 0.25], [1245, 0.6], [932, 0.85], [1245, 1.2], [932, 1.45],
+    ]; // Ré#6 / La#5 alternés, 6 notes ~2 s
+    for (const [freq, offset] of NOTES) {
+      const t0 = ctx.currentTime + offset;
+      for (const detune of [1, 1.5]) { // fondamentale + quinte = son riche et perçant
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = 'square';
+        osc.frequency.setValueAtTime(freq * detune, t0);
+        gain.gain.setValueAtTime(0.0001, t0);
+        gain.gain.exponentialRampToValueAtTime(detune === 1 ? 0.55 : 0.2, t0 + 0.02);
+        gain.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.22);
+        osc.connect(gain).connect(ctx.destination);
+        osc.start(t0);
+        osc.stop(t0 + 0.25);
+      }
+    }
+    setTimeout(() => void ctx.close().catch(() => {}), 2500);
   } catch {
     /* audio indisponible — alerte visuelle seulement */
   }
@@ -156,7 +164,7 @@ export default function OrdersTab({ locationId, variant = 'active' }: { location
     }
     if (fresh.length) {
       beep();
-      navigator.vibrate?.([120, 80, 120]);
+      navigator.vibrate?.([250, 100, 250, 100, 250]);
     }
   }, [all, locationId]);
   /* Commandes du restaurant sélectionné (les anciennes sans locationId
