@@ -1,7 +1,8 @@
 import type { Metadata } from 'next';
 
 export const metadata: Metadata = {
-  title: 'Politique de confidentialité — My CHICKEN',
+  alternates: { canonical: '/politique-de-confidentialite' },
+  title: 'Politique de confidentialité',
   description:
     'Politique de confidentialité My CHICKEN : données collectées, finalités, durées de conservation, sous-traitants et vos droits (RGPD).',
 };

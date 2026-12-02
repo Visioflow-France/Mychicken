@@ -1,7 +1,8 @@
 import type { Metadata } from 'next';
 
 export const metadata: Metadata = {
-  title: 'Conditions générales de vente — My CHICKEN',
+  alternates: { canonical: '/cgv' },
+  title: 'Conditions générales de vente',
   description:
     'CGV My CHICKEN : produits, prix, commande, paiement, livraison, rétractation, garanties et médiation.',
 };
