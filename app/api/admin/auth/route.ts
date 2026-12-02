@@ -1,22 +1,63 @@
 import { NextResponse } from 'next/server';
-import { adminToken, cookieHeader, expectedPassword, isAdminRequest, usingDefaultPassword } from '@/lib/server/auth';
+import {
+  adminToken,
+  cookieHeader,
+  expectedPassword,
+  isAdminRequest,
+  usingDefaultPassword,
+  ADMIN_USERS_COLLECTION,
+  verifyAdminPassword,
+} from '@/lib/server/auth';
+import { getAdminDb } from '@/lib/server/firebase-admin';
 
 export const dynamic = 'force-dynamic';
 
 /* ================================================================
-   Authentification admin — deux modes :
-   • Firebase Auth (production) : le patron se connecte avec un
-     compte email/mot de passe Firebase. Le navigateur envoie l'ID
-     token, le serveur le vérifie auprès de Google (accounts:lookup,
-     compatible Workers — pas besoin de firebase-admin) et contrôle
-     que l'e-mail figure dans ADMIN_EMAILS (liste blanche).
-   • Mot de passe partagé (mode démo, sans ADMIN_EMAILS) : ancien
-     comportement, cookie signé HMAC.
-
-   Dans les deux cas la session = cookie httpOnly mc_admin (7 jours).
+   Authentification admin — trois modes, par ordre de priorité :
+   1. COMPTES « identifiant + mot de passe » (sans e-mail) :
+      collection Firestore admin_users (doc = identifiant,
+      {salt, hash} PBKDF2). C'est le mode voulu par le patron.
+   2. Firebase Auth (e-mail/mot de passe + liste blanche
+      ADMIN_EMAILS) — disponible si un jour nécessaire.
+   3. Mot de passe partagé (mode démo, ADMIN_PASSWORD).
+   Dans tous les cas la session = cookie httpOnly mc_admin (7 jours).
    ================================================================ */
 
-/** E-mails autorisés à accéder au dashboard (ADMIN_EMAILS, séparés par des virgules). */
+type AdminUser = { salt: string; hash: string };
+
+/** Lit un compte admin (identifiant → {salt, hash}). */
+async function getAdminUser(username: string): Promise<AdminUser | null> {
+  const db = await getAdminDb();
+  if (!db) return null;
+  try {
+    const snap = await db.collection(ADMIN_USERS_COLLECTION).doc(username).get();
+    const d = snap.data() as Partial<AdminUser> | undefined;
+    if (d?.salt && d?.hash) return { salt: d.salt, hash: d.hash };
+  } catch {
+    /* collection absente = aucun compte */
+  }
+  return null;
+}
+
+let usersCountCache = { at: 0, n: -1 };
+
+/** Y a-t-il des comptes admin ? (cache mémoire 60 s — 1 lecture max/min) */
+async function adminUsersCount(): Promise<number> {
+  if (usersCountCache.n >= 0 && Date.now() - usersCountCache.at < 60_000) return usersCountCache.n;
+  const db = await getAdminDb();
+  let n = 0;
+  if (db) {
+    try {
+      const snap = await db.collection(ADMIN_USERS_COLLECTION).orderBy('__name__', 'asc').limit(1).get();
+      n = snap.docs.length;
+    } catch {
+      n = 0;
+    }
+  }
+  usersCountCache = { at: Date.now(), n };
+  return n;
+}
+
 function allowedEmails(): string[] {
   return (process.env.ADMIN_EMAILS || '')
     .split(',')
@@ -25,20 +66,37 @@ function allowedEmails(): string[] {
 }
 
 /** Mode de connexion affiché par le dashboard. */
-function authMode(): 'firebase' | 'password' {
-  const firebaseReady = Boolean(allowedEmails().length && process.env.NEXT_PUBLIC_FIREBASE_API_KEY);
-  return firebaseReady ? 'firebase' : 'password';
+async function authMode(): Promise<'users' | 'firebase' | 'password'> {
+  if ((await adminUsersCount()) > 0) return 'users';
+  if (allowedEmails().length && process.env.NEXT_PUBLIC_FIREBASE_API_KEY) return 'firebase';
+  return 'password';
 }
 
 export async function GET(req: Request) {
   return NextResponse.json({
     authed: isAdminRequest(req),
     defaultPassword: usingDefaultPassword(),
-    authMode: authMode(),
+    authMode: await authMode(),
   });
 }
 
 type LookupResponse = { users?: { email?: string; disabled?: boolean }[] };
+
+/** Vérifie un ID token Firebase auprès de Google. Renvoie l'e-mail du compte. */
+async function verifyFirebaseToken(token: string): Promise<string | null> {
+  const key = process.env.NEXT_PUBLIC_FIREBASE_API_KEY;
+  if (!key) return null;
+  const res = await fetch(`https://identitytoolkit.googleapis.com/v1/accounts:lookup?key=${key}`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ idToken: token }),
+  });
+  if (!res.ok) return null; // token invalide, expiré ou Auth désactivé
+  const json = (await res.json().catch(() => ({}))) as LookupResponse;
+  const user = json.users?.[0];
+  if (!user || user.disabled || !user.email) return null;
+  return user.email.toLowerCase();
+}
 
 /* ---- Anti-force-brute (mémoire par isolat, best effort Workers) ----
    Après 6 échecs, l'IP est bloquée 10 minutes. */
@@ -61,31 +119,37 @@ function recordFailure(ip: string): void {
   attempts.set(ip, { count: count >= 6 ? 0 : count, until: now + (count >= 6 ? 10 * 60 * 1000 : 15 * 60 * 1000) });
 }
 
-/** Vérifie un ID token Firebase auprès de Google. Renvoie l'e-mail du compte. */
-async function verifyFirebaseToken(token: string): Promise<string | null> {
-  const key = process.env.NEXT_PUBLIC_FIREBASE_API_KEY;
-  if (!key) return null;
-  const res = await fetch(`https://identitytoolkit.googleapis.com/v1/accounts:lookup?key=${key}`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ idToken: token }),
-  });
-  if (!res.ok) return null; // token invalide, expiré ou Auth désactivé
-  const json = (await res.json().catch(() => ({}))) as LookupResponse;
-  const user = json.users?.[0];
-  if (!user || user.disabled || !user.email) return null;
-  return user.email.toLowerCase();
-}
-
 export async function POST(req: Request) {
-  const body = (await req.json().catch(() => ({}))) as { password?: string; firebaseToken?: string };
-  const mode = authMode();
+  const body = (await req.json().catch(() => ({}))) as {
+    password?: string;
+    username?: string;
+    firebaseToken?: string;
+  };
+  const mode = await authMode();
   const ip = clientIp(req);
   if (isRateLimited(ip)) {
     return NextResponse.json({ ok: false, error: 'Trop de tentatives — réessayez dans 10 minutes' }, { status: 429 });
   }
 
-  /* ---- Connexion Firebase Auth ---- */
+  /* ---- 1. Comptes identifiant + mot de passe (mode voulu) ---- */
+  if (mode === 'users') {
+    const username = (body.username || '').trim().toLowerCase();
+    const password = body.password || '';
+    if (!username || !password) {
+      return NextResponse.json({ ok: false, error: 'Identifiant et mot de passe requis' }, { status: 400 });
+    }
+    const user = await getAdminUser(username);
+    if (!user || !verifyAdminPassword(password, user.salt, user.hash)) {
+      recordFailure(ip);
+      return NextResponse.json({ ok: false, error: 'Identifiant ou mot de passe incorrect' }, { status: 401 });
+    }
+    return NextResponse.json(
+      { ok: true, authMode: 'users' },
+      { headers: { 'Set-Cookie': cookieHeader(adminToken(), 60 * 60 * 24 * 7) } }
+    );
+  }
+
+  /* ---- 2. Connexion Firebase Auth ---- */
   if (typeof body.firebaseToken === 'string' && body.firebaseToken) {
     if (mode !== 'firebase') {
       return NextResponse.json({ ok: false, error: 'Connexion Firebase non configurée (ADMIN_EMAILS absent)' }, { status: 401 });
@@ -98,14 +162,13 @@ export async function POST(req: Request) {
     if (!allowedEmails().includes(email)) {
       return NextResponse.json({ ok: false, error: `Ce compte (${email}) n'est pas autorisé à gérer le restaurant` }, { status: 403 });
     }
-    // Cookie valable 7 jours
     return NextResponse.json(
       { ok: true, authMode: 'firebase' },
       { headers: { 'Set-Cookie': cookieHeader(adminToken(), 60 * 60 * 24 * 7) } }
     );
   }
 
-  /* ---- Mot de passe partagé (mode démo uniquement) ---- */
+  /* ---- 3. Mot de passe partagé (mode démo uniquement) ---- */
   if (mode === 'firebase') {
     return NextResponse.json({ ok: false, error: 'Connectez-vous avec votre compte (e-mail et mot de passe)' }, { status: 401 });
   }

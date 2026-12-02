@@ -75,11 +75,11 @@ export async function patchOrder(id: string, patch: { status?: OrderStatus; paid
 
 /* ---------- Session admin ---------- */
 
-export async function checkSession(): Promise<{ authed: boolean; defaultPassword?: boolean; authMode?: 'firebase' | 'password' }> {
+export async function checkSession(): Promise<{ authed: boolean; defaultPassword?: boolean; authMode?: 'firebase' | 'users' | 'password' }> {
   return api('/api/admin/auth', { method: 'GET' }) as Promise<{
     authed: boolean;
     defaultPassword?: boolean;
-    authMode?: 'firebase' | 'password';
+    authMode?: 'firebase' | 'users' | 'password';
   }>;
 }
 
@@ -88,6 +88,15 @@ export async function login(password: string): Promise<{ ok?: boolean; defaultPa
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ password }),
+  });
+}
+
+/** Connexion par IDENTIFIANT (sans e-mail) : comptes admin_users. */
+export async function loginIdentity(username: string, password: string): Promise<{ ok?: boolean; error?: string }> {
+  return api('/api/admin/auth', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ username, password }),
   });
 }
 

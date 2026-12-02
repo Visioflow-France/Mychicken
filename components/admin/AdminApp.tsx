@@ -15,7 +15,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useMenu } from '@/lib/menu-store';
 import { useToast } from '@/lib/toast';
-import { checkSession, login, loginFirebase, logout, publishMenu, resetMenu } from '@/lib/admin-client';
+import { checkSession, login, loginFirebase, loginIdentity, logout, publishMenu, resetMenu } from '@/lib/admin-client';
 import type { MenuData } from '@/lib/data';
 import Icon, { RoosterMark } from '@/components/Icon';
 import ProductsTab from './ProductsTab';
@@ -46,7 +46,7 @@ export default function AdminApp() {
   const { locations, current, choose, locationId } = useLocationCtx();
   const [authed, setAuthed] = useState<boolean | null>(null); // null = vérification en cours
   const [defaultPassword, setDefaultPassword] = useState(false);
-  const [authMode, setAuthMode] = useState<'firebase' | 'password'>('password');
+  const [authMode, setAuthMode] = useState<'firebase' | 'users' | 'password'>('password');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [showPass, setShowPass] = useState(false);
@@ -125,6 +125,9 @@ export default function AdminApp() {
     try {
       if (authMode === 'firebase') {
         await loginFirebase(email, password);
+        setDefaultPassword(false);
+      } else if (authMode === 'users') {
+        await loginIdentity(email.trim(), password);
         setDefaultPassword(false);
       } else {
         const res = await login(password);
@@ -221,15 +224,15 @@ export default function AdminApp() {
           <h1>Espace administrateur</h1>
           <p className="al-sub">My Chicken — gestion de la carte, des promos et des commandes</p>
           {loginError && <p className="al-error">{loginError}</p>}
-          {authMode === 'firebase' && (
+          {(authMode === 'firebase' || authMode === 'users') && (
             <div className="f-group al-pass">
-              <label htmlFor="adminEmail">E-mail</label>
+              <label htmlFor="adminEmail">{authMode === 'users' ? 'Identifiant' : 'E-mail'}</label>
               <input
                 id="adminEmail"
-                type="email"
+                type={authMode === 'users' ? 'text' : 'email'}
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
-                placeholder="patron@mychicken.fr"
+                placeholder={authMode === 'users' ? 'ex. patron' : 'patron@mychicken.fr'}
                 autoComplete="username"
                 autoFocus
                 required
@@ -268,6 +271,8 @@ export default function AdminApp() {
               Connectez-vous avec le compte du restaurant — mot de passe oublié ? Il se réinitialise depuis la console
               Firebase (Authentication → Users).
             </p>
+          ) : authMode === 'users' ? (
+            <p className="al-hint">Identifiant et mot de passe personnels — en cas d'oubli, le propriétaire du site les réinitialise.</p>
           ) : (
             <p className="al-hint">
               Mot de passe par défaut : <b>mychicken</b> — à changer via la variable ADMIN_PASSWORD.

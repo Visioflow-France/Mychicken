@@ -33,3 +33,35 @@ export function isAdminRequest(req: Request): boolean {
   const m = cookies.match(/(?:^|;\s*)mc_admin=([^;]+)/);
   return Boolean(m && m[1] === adminToken());
 }
+
+/* ================================================================
+   COMPTES ADMIN « IDENTIFIANT + MOT DE PASSE » (sans e-mail).
+   Stockés dans la collection Firestore « admin_users » (doc = nom
+   d'utilisateur) : { salt, hash, createdAt }. Mots de passe hachés
+   en PBKDF2-SHA256 (10 000 itérations, sel unique par compte) —
+   jamais en clair, jamais d'adresse e-mail impliquée. La création
+   et la réinitialisation se font par le propriétaire du site
+   (API admin ou directement dans Firestore).
+   ================================================================ */
+
+export const ADMIN_USERS_COLLECTION = 'admin_users';
+
+const PBKDF2_ITERATIONS = 10_000;
+
+/** Hache un mot de passe (sel aléatoire si non fourni — pour vérifier, fournir le sel stocké). */
+export function hashAdminPassword(password: string, saltHex?: string): { hash: string; salt: string } {
+  const salt = saltHex || crypto.randomBytes(16).toString('hex');
+  const hash = crypto.pbkdf2Sync(password, salt, PBKDF2_ITERATIONS, 32, 'sha256').toString('hex');
+  return { hash, salt };
+}
+
+/** Vérifie un mot de passe contre le couple sel/hach stocké (comparaison à temps constant). */
+export function verifyAdminPassword(password: string, salt: string, hash: string): boolean {
+  try {
+    const test = Buffer.from(hashAdminPassword(password, salt).hash, 'hex');
+    const ref = Buffer.from(hash, 'hex');
+    return test.length === ref.length && crypto.timingSafeEqual(test, ref);
+  } catch {
+    return false;
+  }
+}
