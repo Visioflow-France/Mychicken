@@ -72,12 +72,22 @@ async function authMode(): Promise<'users' | 'firebase' | 'password'> {
   return 'password';
 }
 
+/* Session d'un AN, renouvelée à chaque ouverture du dashboard
+   (renouvellement glissant, comme Thaifood) : le comptoir ne retape
+   jamais son mot de passe tant que le dashboard est ouvert au moins
+   une fois par an. */
+const SESSION_SECONDS = 60 * 60 * 24 * 365;
+
 export async function GET(req: Request) {
-  return NextResponse.json({
-    authed: isAdminRequest(req),
+  const authed = isAdminRequest(req);
+  const res = NextResponse.json({
+    authed,
     defaultPassword: usingDefaultPassword(),
     authMode: await authMode(),
   });
+  /* Renouvellement glissant : session valide → cookie neuf d'un an. */
+  if (authed) res.headers.set('Set-Cookie', cookieHeader(adminToken(), SESSION_SECONDS));
+  return res;
 }
 
 type LookupResponse = { users?: { email?: string; disabled?: boolean }[] };
@@ -150,7 +160,7 @@ export async function POST(req: Request) {
     }
     return NextResponse.json(
       { ok: true, authMode: 'firebase' },
-      { headers: { 'Set-Cookie': cookieHeader(adminToken(), 60 * 60 * 24 * 7) } }
+      { headers: { 'Set-Cookie': cookieHeader(adminToken(), SESSION_SECONDS) } }
     );
   }
 
@@ -168,7 +178,7 @@ export async function POST(req: Request) {
     }
     return NextResponse.json(
       { ok: true, authMode: 'users' },
-      { headers: { 'Set-Cookie': cookieHeader(adminToken(), 60 * 60 * 24 * 7) } }
+      { headers: { 'Set-Cookie': cookieHeader(adminToken(), SESSION_SECONDS) } }
     );
   }
 
@@ -183,7 +193,7 @@ export async function POST(req: Request) {
   }
   return NextResponse.json(
     { ok: true, defaultPassword: usingDefaultPassword(), authMode: 'password' },
-    { headers: { 'Set-Cookie': cookieHeader(adminToken(), 60 * 60 * 24 * 7) } }
+    { headers: { 'Set-Cookie': cookieHeader(adminToken(), SESSION_SECONDS) } }
   );
 }
 

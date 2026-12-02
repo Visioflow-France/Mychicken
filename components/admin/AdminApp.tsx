@@ -237,13 +237,13 @@ export default function AdminApp() {
           {loginError && <p className="al-error">{loginError}</p>}
           {(authMode === 'firebase' || authMode === 'users') && (
             <div className="f-group al-pass">
-              <label htmlFor="adminEmail">{authMode === 'users' ? 'Identifiant ou e-mail' : 'E-mail'}</label>
+              <label htmlFor="adminEmail">Identifiant</label>
               <input
                 id="adminEmail"
-                type={authMode === 'users' ? 'text' : 'email'}
+                type="text"
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
-                placeholder={authMode === 'users' ? 'ex. patron ou votre e-mail' : 'patron@mychicken.fr'}
+                placeholder="mc77"
                 autoComplete="username"
                 autoFocus
                 required
@@ -283,7 +283,7 @@ export default function AdminApp() {
               Firebase (Authentication → Users).
             </p>
           ) : authMode === 'users' ? (
-            <p className="al-hint">Connectez-vous avec votre identifiant (ex. patron) ou votre e-mail — les deux marchent.</p>
+            <p className="al-hint">Identifiant et mot de passe du restaurant — la session dure un an.</p>
           ) : (
             <p className="al-hint">
               Mot de passe par défaut : <b>mychicken</b> — à changer via la variable ADMIN_PASSWORD.
