@@ -131,28 +131,11 @@ export async function POST(req: Request) {
     return NextResponse.json({ ok: false, error: 'Trop de tentatives — réessayez dans 10 minutes' }, { status: 429 });
   }
 
-  /* ---- 1. Comptes identifiant + mot de passe (mode voulu) ---- */
-  if (mode === 'users') {
-    const username = (body.username || '').trim().toLowerCase();
-    const password = body.password || '';
-    if (!username || !password) {
-      return NextResponse.json({ ok: false, error: 'Identifiant et mot de passe requis' }, { status: 400 });
-    }
-    const user = await getAdminUser(username);
-    if (!user || !verifyAdminPassword(password, user.salt, user.hash)) {
-      recordFailure(ip);
-      return NextResponse.json({ ok: false, error: 'Identifiant ou mot de passe incorrect' }, { status: 401 });
-    }
-    return NextResponse.json(
-      { ok: true, authMode: 'users' },
-      { headers: { 'Set-Cookie': cookieHeader(adminToken(), 60 * 60 * 24 * 7) } }
-    );
-  }
-
-  /* ---- 2. Connexion Firebase Auth (mail + mot de passe) ----
+  /* ---- 1. Connexion Firebase Auth (mail + mot de passe) ----
      Acceptée dès qu'une liste blanche ADMIN_EMAILS existe, même si
      des comptes « identifiant » sont aussi présents : les deux
-     systèmes cohabitent. */
+     systèmes cohabitent. Traité EN PREMIER : la requête ne porte
+     ni username ni password. */
   if (typeof body.firebaseToken === 'string' && body.firebaseToken) {
     if (!allowedEmails().length) {
       return NextResponse.json({ ok: false, error: 'Connexion Firebase non configurée (ADMIN_EMAILS absent)' }, { status: 401 });
@@ -167,6 +150,24 @@ export async function POST(req: Request) {
     }
     return NextResponse.json(
       { ok: true, authMode: 'firebase' },
+      { headers: { 'Set-Cookie': cookieHeader(adminToken(), 60 * 60 * 24 * 7) } }
+    );
+  }
+
+  /* ---- 2. Comptes identifiant + mot de passe (mode voulu) ---- */
+  if (mode === 'users') {
+    const username = (body.username || '').trim().toLowerCase();
+    const password = body.password || '';
+    if (!username || !password) {
+      return NextResponse.json({ ok: false, error: 'Identifiant et mot de passe requis' }, { status: 400 });
+    }
+    const user = await getAdminUser(username);
+    if (!user || !verifyAdminPassword(password, user.salt, user.hash)) {
+      recordFailure(ip);
+      return NextResponse.json({ ok: false, error: 'Identifiant ou mot de passe incorrect' }, { status: 401 });
+    }
+    return NextResponse.json(
+      { ok: true, authMode: 'users' },
       { headers: { 'Set-Cookie': cookieHeader(adminToken(), 60 * 60 * 24 * 7) } }
     );
   }
