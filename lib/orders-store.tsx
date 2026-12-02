@@ -19,7 +19,8 @@ export const ORDERS_UPDATED_EVENT = 'mc-orders-updated';
 
 export function readDemoOrders(): Order[] {
   try {
-    return JSON.parse(localStorage.getItem(DEMO_ORDERS_KEY) || '[]');
+    /* Seules les commandes PAYÉES sont enregistrées dans le dashboard */
+    return (JSON.parse(localStorage.getItem(DEMO_ORDERS_KEY) || '[]') as Order[]).filter((o) => o.paid === true);
   } catch {
     return [];
   }
@@ -59,7 +60,14 @@ export function useOrders() {
     const q = query(collection(db, ORDERS_COLLECTION), orderBy('createdAt', 'desc'), limit(100));
     const unsub = onSnapshot(
       q,
-      (snap) => setOrders(snap.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<Order, 'id'>) }))),
+      (snap) =>
+        setOrders(
+          snap.docs
+            .map((d) => ({ id: d.id, ...(d.data() as Omit<Order, 'id'>) }))
+            /* Le dashboard n'enregistre que les commandes DÉJÀ PAYÉES :
+               un panier Stripe abandonné (jamais payé) n'apparaît pas. */
+            .filter((o) => o.paid === true)
+        ),
       (e) => console.error('[orders]:', e)
     );
     return () => unsub();

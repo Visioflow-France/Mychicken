@@ -198,7 +198,14 @@ export async function POST(req: Request) {
     serviceNum =
       snap.docs.filter((d) => {
         const o = d.data() as Partial<Order>;
-        return (!o.locationId || o.locationId === location.id) && typeof o.createdAt === 'number' && o.createdAt >= start;
+        /* Seules les commandes PAYÉES comptent dans la numérotation :
+           un panier abandonné ne crée pas de trou dans la série. */
+        return (
+          o.paid === true &&
+          (!o.locationId || o.locationId === location.id) &&
+          typeof o.createdAt === 'number' &&
+          o.createdAt >= start
+        );
       }).length + 1;
   }
   const num = `${prefix}${serviceNum}`;
