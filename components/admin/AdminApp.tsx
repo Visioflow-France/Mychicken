@@ -243,7 +243,6 @@ export default function AdminApp() {
                 type="text"
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
-                placeholder="mc77"
                 autoComplete="username"
                 autoFocus
                 required
