@@ -149,9 +149,12 @@ export async function POST(req: Request) {
     );
   }
 
-  /* ---- 2. Connexion Firebase Auth ---- */
+  /* ---- 2. Connexion Firebase Auth (mail + mot de passe) ----
+     Acceptée dès qu'une liste blanche ADMIN_EMAILS existe, même si
+     des comptes « identifiant » sont aussi présents : les deux
+     systèmes cohabitent. */
   if (typeof body.firebaseToken === 'string' && body.firebaseToken) {
-    if (mode !== 'firebase') {
+    if (!allowedEmails().length) {
       return NextResponse.json({ ok: false, error: 'Connexion Firebase non configurée (ADMIN_EMAILS absent)' }, { status: 401 });
     }
     const email = await verifyFirebaseToken(body.firebaseToken);

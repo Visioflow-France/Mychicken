@@ -127,7 +127,18 @@ export default function AdminApp() {
         await loginFirebase(email, password);
         setDefaultPassword(false);
       } else if (authMode === 'users') {
-        await loginIdentity(email.trim(), password);
+        try {
+          await loginIdentity(email.trim(), password);
+        } catch (err) {
+          /* Identifiant inconnu ET ça ressemble à un e-mail → on
+             tente le compte Firebase (mail + mot de passe) si le
+             propriétaire en a créé un. Les deux systèmes cohabitent. */
+          if (email.includes('@')) {
+            await loginFirebase(email, password);
+          } else {
+            throw err;
+          }
+        }
         setDefaultPassword(false);
       } else {
         const res = await login(password);
@@ -137,7 +148,7 @@ export default function AdminApp() {
       setPassword('');
       toast('Bienvenue dans votre dashboard !');
     } catch (err) {
-      setLoginError(authMode === 'firebase' ? firebaseError(err) : err instanceof Error ? err.message : 'Connexion impossible');
+      setLoginError(err instanceof Error ? err.message : 'Connexion impossible');
     } finally {
       setLoggingIn(false);
     }
@@ -226,13 +237,13 @@ export default function AdminApp() {
           {loginError && <p className="al-error">{loginError}</p>}
           {(authMode === 'firebase' || authMode === 'users') && (
             <div className="f-group al-pass">
-              <label htmlFor="adminEmail">{authMode === 'users' ? 'Identifiant' : 'E-mail'}</label>
+              <label htmlFor="adminEmail">{authMode === 'users' ? 'Identifiant ou e-mail' : 'E-mail'}</label>
               <input
                 id="adminEmail"
                 type={authMode === 'users' ? 'text' : 'email'}
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
-                placeholder={authMode === 'users' ? 'ex. patron' : 'patron@mychicken.fr'}
+                placeholder={authMode === 'users' ? 'ex. patron ou votre e-mail' : 'patron@mychicken.fr'}
                 autoComplete="username"
                 autoFocus
                 required
@@ -272,7 +283,7 @@ export default function AdminApp() {
               Firebase (Authentication → Users).
             </p>
           ) : authMode === 'users' ? (
-            <p className="al-hint">Identifiant et mot de passe personnels — en cas d'oubli, le propriétaire du site les réinitialise.</p>
+            <p className="al-hint">Connectez-vous avec votre identifiant (ex. patron) ou votre e-mail — les deux marchent.</p>
           ) : (
             <p className="al-hint">
               Mot de passe par défaut : <b>mychicken</b> — à changer via la variable ADMIN_PASSWORD.
