@@ -8,6 +8,22 @@
 
 export type Category = { id: string; num: string; label: string };
 
+/* ---------- Comparaison canonique (clés triées) ----------
+   Firestore renvoie les objets avec leurs clés triées alphabétiquement,
+   alors que les valeurs par défaut ci-dessous les ont dans l'ordre du
+   code : JSON.stringify croit alors à une « modification » fantôme
+   (barre « publier » alors que rien n'a changé). On compare donc via
+   une forme canonique, insensible à l'ordre des clés. */
+export function canonicalJson(v: unknown): string {
+  if (Array.isArray(v)) return '[' + v.map(canonicalJson).join(',') + ']';
+  if (v && typeof v === 'object') {
+    const o = v as Record<string, unknown>;
+    return '{' + Object.keys(o).sort().map((k) => JSON.stringify(k) + ':' + canonicalJson(o[k])).join(',') + '}';
+  }
+  return JSON.stringify(v) ?? 'null';
+}
+export const sameData = (a: unknown, b: unknown): boolean => canonicalJson(a) === canonicalJson(b);
+
 /* Promo appliquée à un produit :
    - percent : -X %  ·  amount : -X €  ·  price : nouveau prix fixe */
 export type ProductPromo = { type: 'percent' | 'amount' | 'price'; value: number };

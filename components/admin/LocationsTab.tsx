@@ -14,7 +14,7 @@ import Icon from '@/components/Icon';
 import { useToast } from '@/lib/toast';
 import { publishLocations } from '@/lib/admin-client';
 import { useLocationCtx } from '@/lib/location-store';
-import type { RestaurantLocation } from '@/lib/data';
+import { sameData, type RestaurantLocation } from '@/lib/data';
 
 const num = (v: string) => Math.round(Number(v.replace(',', '.')) * 100) / 100;
 
@@ -48,7 +48,7 @@ export default function LocationsTab({ locationId }: { locationId: string }) {
   /* Le brouillon suit les fiches live tant qu'il n'y a pas de modifications */
   useEffect(() => {
     setDraft((d) => {
-      if (JSON.stringify(d) === JSON.stringify(live)) {
+      if (sameData(d, live)) {
         setZoneText(Object.fromEntries(live.map((l) => [l.id, l.deliveryZones.join(', ')])));
         return live;
       }
@@ -56,7 +56,7 @@ export default function LocationsTab({ locationId }: { locationId: string }) {
     });
   }, [live]);
 
-  const dirty = useMemo(() => JSON.stringify(draft) !== JSON.stringify(live), [draft, live]);
+  const dirty = useMemo(() => !sameData(draft, live), [draft, live]);
 
   const mutate = (id: string, patch: Partial<RestaurantLocation>) =>
     setDraft((d) => d.map((l) => (l.id === id ? { ...l, ...patch } : l)));

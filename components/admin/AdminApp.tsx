@@ -12,11 +12,11 @@
    en mode démo) sur TOUS les écrans des visiteurs.
    ================================================================ */
 
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useMenu } from '@/lib/menu-store';
 import { useToast } from '@/lib/toast';
 import { checkSession, login, loginFirebase, loginIdentity, logout, publishMenu, resetMenu } from '@/lib/admin-client';
-import type { MenuData } from '@/lib/data';
+import { sameData, type MenuData } from '@/lib/data';
 import Icon, { RoosterMark } from '@/components/Icon';
 import ProductsTab from './ProductsTab';
 import CategoriesTab from './CategoriesTab';
@@ -97,14 +97,24 @@ export default function AdminApp() {
     if (lockedLocation) choose(lockedLocation);
   }, [lockedLocation, choose]);
 
-  /* Le brouillon suit la carte live tant qu'il n'y a pas de modifications en cours */
+  /* Le brouillon suit la carte live tant qu'il n'y a pas de vraie
+     modification en cours. Comparaison CANONIQUE (clés triées) :
+     Firestore renvoie les champs triés alphabétiquement — sans ça,
+     JSON.stringify voyait une « modification » fantôme au premier
+     chargement (barre « publier » sans rien avoir touché). Tant que
+     l'utilisateur n'a rien édité (touched), le brouillon colle
+     toujours au menu live, même s'il change depuis un autre appareil. */
+  const touched = useRef(false);
   useEffect(() => {
-    setDraft((d) => (JSON.stringify(d) === JSON.stringify(menu) ? menu : d));
+    setDraft((d) => (touched.current && !sameData(d, menu) ? d : menu));
   }, [menu]);
 
-  const dirty = useMemo(() => JSON.stringify(draft) !== JSON.stringify(menu), [draft, menu]);
+  const dirty = useMemo(() => !sameData(draft, menu), [draft, menu]);
 
-  const mutate = useCallback((fn: (d: MenuData) => MenuData) => setDraft(fn), []);
+  const mutate = useCallback((fn: (d: MenuData) => MenuData) => {
+    touched.current = true;
+    setDraft(fn);
+  }, []);
 
   /* Firebase Auth traduit ses codes d'erreur en messages compréhensibles */
   const firebaseError = (e: unknown): string => {
@@ -169,6 +179,7 @@ export default function AdminApp() {
       };
       setDraft(toPublish);
       await publishMenu(toPublish);
+      touched.current = false; // publié : le brouillon re-suivra la carte live
       toast('Publié — vos clients voient la carte à jour en direct !');
     } catch (e) {
       toast(e instanceof Error ? e.message : 'Publication impossible');
@@ -177,7 +188,10 @@ export default function AdminApp() {
     }
   };
 
-  const discard = () => setDraft(menu);
+  const discard = () => {
+    touched.current = false;
+    setDraft(menu);
+  };
 
   const hardReset = async () => {
     if (!confirm('Remettre toute la carte aux valeurs d\'origine du flyer ? Cette action est immédiate.')) return;

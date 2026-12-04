@@ -206,10 +206,12 @@ export default function OrdersTab({ locationId, variant = 'active' }: { location
         </p>
       )}
 
+      {/* Compteur : « N en cours » dans Commandes, « N commandes »
+          (total, sans mention d'en cours) dans Toutes les commandes. */}
       <div className="orders-stats">
         <div className="ostat">
-          <b>{active.length}</b>
-          <span>en cours</span>
+          <b>{variant === 'active' ? active.length : orders.length}</b>
+          <span>{variant === 'active' ? 'en cours' : 'commandes'}</span>
         </div>
       </div>
 
