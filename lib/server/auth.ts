@@ -24,6 +24,12 @@ export function adminToken(): string {
 
 export function cookieHeader(token: string, maxAge: number): string {
   const attrs = [`mc_admin=${token}`, 'Path=/', 'HttpOnly', 'SameSite=Lax', `Max-Age=${maxAge}`];
+  /* En production : cookie PARTAGÉ par tous les sous-domaines
+     (mychicken.fr, persan.…, saint-mard.…, sm.…) — une seule
+     connexion suffit pour tous les dashboards. En dev (localhost),
+     pas de Domain ni Secure : le cookie resterait sinon invalide. */
+  const site = process.env.NEXT_PUBLIC_SITE_URL || '';
+  if (site.includes('mychicken.fr')) attrs.push('Secure', 'Domain=.mychicken.fr');
   return attrs.join('; ');
 }
 

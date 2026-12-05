@@ -23,7 +23,7 @@ const jsonLd = {
         tel: '+33751503900',
         lat: 49.0946,
         lng: 2.6553,
-        zones: '77230, 77410, 77270, 77144',
+        zones: 'Saint-Mard, Dammartin-en-Goële, Othis, Juilly, Montgé-en-Goële, Thieux, Marchémoret, Rouvres, Mitry-Mory, Roissy-en-France…',
       },
       {
         id: 'persan',
@@ -34,7 +34,7 @@ const jsonLd = {
         tel: '+33751565951',
         lat: 49.156,
         lng: 2.2856,
-        zones: '95340, 95270, 95150, 95390, 95420',
+        zones: 'Persan, Chambly, Champagne-sur-Oise, Beaumont-sur-Oise, Mours, Nointel, Bruyères-sur-Oise, Bernes-sur-Oise',
       },
     ].map((r) => ({
       '@type': 'Restaurant',

@@ -31,7 +31,7 @@ export default function Contact() {
       title: 'Livraison',
       icon: 'scooter',
       alt: 'Livraison à domicile',
-      content: <>{current.city} &amp; communes alentour ({current.deliveryZones.slice(0, 4).join(', ')}…), dès {current.minDelivery}&nbsp;€ d&apos;achat.</>,
+      content: <>Livraison à domicile&nbsp;: {current.deliveryCities || current.deliveryZones.join(', ')}, dès {current.minDelivery}&nbsp;€ d&apos;achat.</>,
     },
   ];
 

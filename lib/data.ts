@@ -68,6 +68,7 @@ export type RestaurantLocation = {
   minDelivery: number;
   open: boolean;
   deliveryZones: string[]; // codes postaux livrés
+  deliveryCities: string; // villes livrées (affichage client)
   lat?: number; // position GPS (proposition du resto le plus proche)
   lng?: number;
 };
@@ -84,7 +85,8 @@ export const LOCATIONS: RestaurantLocation[] = [
     deliveryFee: 3.99,
     minDelivery: 25,
     open: true,
-    deliveryZones: ['77230', '77410', '77270', '77144'],
+    deliveryZones: ['77230', '77280', '77240', '77160', '77990', '95700', '77290', '77170', '60330'],
+    deliveryCities: 'Saint-Mard, Dammartin-en-Goële, Othis, Juilly, Nantouillet, Montgé-en-Goële, Thieux, Marchémoret, Rouvres, Lagny-le-Sec, Le Mesnil-Amelot, Villeneuve-sous-Dammartin, Roissy-en-France, Mitry-Mory, Moussy-le-Vieux, Saint-Soupplets, Plessis-Belleville',
     lat: 49.0946,
     lng: 2.6553,
   },
@@ -99,7 +101,8 @@ export const LOCATIONS: RestaurantLocation[] = [
     deliveryFee: 3.99,
     minDelivery: 25,
     open: true,
-    deliveryZones: ['95340', '95420', '95150', '95270', '95390'],
+    deliveryZones: ['95340', '60230', '95610', '95260', '95590', '95270'],
+    deliveryCities: 'Persan, Chambly, Champagne-sur-Oise, Beaumont-sur-Oise, Mours, Nointel, Bruyères-sur-Oise, Bernes-sur-Oise',
     lat: 49.1560,
     lng: 2.2856,
   },
@@ -382,6 +385,27 @@ export function promoPrice(base: number, promo?: ProductPromo): number {
   if (promo.type === 'percent') return round2(base * (1 - clamp(promo.value, 0, 100) / 100));
   if (promo.type === 'amount') return round2(Math.max(0, base - promo.value));
   return round2(Math.max(0, promo.value)); // prix fixe
+}
+
+/* Le restaurant est-il OUVERT à l'instant présent (heure de Paris) ?
+   Horaires : 11h30–21h30 tous les jours, pause le vendredi
+   13h00–14h30 (interruption de service). S'ajoute au coupe-circuit
+   manuel location.open (Réglages → Restaurant OUVERT/FERMÉ). */
+export function isOpenNow(loc?: RestaurantLocation | null): boolean {
+  if (loc && loc.open === false) return false;
+  try {
+    const parts = new Intl.DateTimeFormat('fr-FR', {
+      timeZone: 'Europe/Paris', weekday: 'short', hour: '2-digit', minute: '2-digit', hour12: false,
+    }).formatToParts(new Date());
+    const get = (t: string) => parts.find((p) => p.type === t)?.value || '';
+    const mins = Number(get('hour')) * 60 + Number(get('minute'));
+    const day = get('weekday');
+    if (mins < 11 * 60 + 30 || mins >= 21 * 60 + 30) return false;
+    if (day.startsWith('ven') && mins >= 13 * 60 && mins < 14 * 60 + 30) return false;
+    return true;
+  } catch {
+    return true; // fuseau illisible : on ne bloque pas les commandes
+  }
 }
 
 /* État EFFECTIF d'un produit pour UN restaurant : « épuisé » et

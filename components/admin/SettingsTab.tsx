@@ -176,9 +176,6 @@ export default function SettingsTab({
                 </li>
               )}
             </ul>
-            <a href="https://dashboard.stripe.com" target="_blank" rel="noreferrer" className="btn btn-ghost">
-              Ouvrir le tableau de bord Stripe <Icon name="arrowRight" size={14} />
-            </a>
           </div>
         ) : (
           <div className="stripe-setup">

@@ -2,7 +2,7 @@ import { NextResponse } from 'next/server';
 import { getAdminDb, getServerMenu } from '@/lib/server/firebase-admin';
 import { getStripe as stripeClient, getConnectAccount } from '@/lib/server/stripe';
 import { ORDERS_COLLECTION } from '@/lib/firebase';
-import { LOCATIONS, clamp, orderPrefix, productState, promoPrice, round2, serviceStart, type Order, type OrderItem, type OrderMode } from '@/lib/data';
+import { LOCATIONS, clamp, isOpenNow, orderPrefix, productState, promoPrice, round2, serviceStart, type Order, type OrderItem, type OrderMode } from '@/lib/data';
 
 export const dynamic = 'force-dynamic';
 
@@ -109,8 +109,13 @@ export async function POST(req: Request) {
   /* ---- 1. Panier recalculé côté serveur ---- */
   const menu = await getServerMenu();
   const location = LOCATIONS.find((l) => l.id === body.locationId) || LOCATIONS[0];
-  if (!location.open) {
-    return NextResponse.json({ error: 'Le restaurant est fermé pour le moment' }, { status: 403 });
+  /* Commandes possibles UNIQUEMENT aux horaires d'ouverture
+     (11h30–21h30, pause vendredi 13h–14h30) + coupe-circuit manuel. */
+  if (!isOpenNow(location)) {
+    return NextResponse.json(
+      { error: 'Le restaurant est fermé — commandes possibles tous les jours de 11h30 à 21h30.' },
+      { status: 403 }
+    );
   }
 
   const items: OrderItem[] = [];

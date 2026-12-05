@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import SmartImg from './SmartImg';
 import Icon, { type IconName } from './Icon';
@@ -8,7 +8,7 @@ import { useCart } from '@/lib/cart';
 import { useToast } from '@/lib/toast';
 import { useMenu } from '@/lib/menu-store';
 import { useLocationCtx } from '@/lib/location-store';
-import { fmt } from '@/lib/data';
+import { fmt, isOpenNow } from '@/lib/data';
 
 const MODES = (minDelivery: number): { value: string; label: string; icon: IconName }[] => [
   { value: 'takeaway', label: 'À emporter', icon: 'bag' },
@@ -73,7 +73,15 @@ export default function CartSection() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  const closed = !current.open;
+  /* Fermé = hors horaires d'ouverture (11h30–21h30, pause vendredi
+     13h–14h30) ou coupe-circuit manuel du dashboard. Vérifié chaque
+     minute : à 21h30 pile, le bouton se bloque tout seul. */
+  const [nowTick, setNowTick] = useState(0);
+  useEffect(() => {
+    const t = setInterval(() => setNowTick((v) => v + 1), 60_000);
+    return () => clearInterval(t);
+  }, []);
+  const closed = useMemo(() => !isOpenNow(current), [current, nowTick]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const sub = total;
   const promo = appliedCode ? findCode(appliedCode) : undefined;
@@ -226,6 +234,10 @@ export default function CartSection() {
   const submit = (e: React.FormEvent) => {
     e.preventDefault();
     if (count === 0 || paying) return;
+    if (closed) {
+      toast('Le restaurant est fermé — commandes possibles de 11h30 à 21h30.');
+      return;
+    }
     finishOrder();
   };
 
@@ -425,7 +437,7 @@ export default function CartSection() {
               <form className="order-form panel" ref={formRef} onSubmit={submit} style={{ padding: '1.9rem' }}>
                 {closed && (
                   <p className="sum-note warn" style={{ marginBottom: '1rem' }}>
-                    Le restaurant est actuellement fermé — vous pouvez préparer votre commande, elle sera envoyée à la réouverture.
+                    ⏰ Le restaurant est actuellement fermé — les commandes sont possibles tous les jours de 11h30 à 21h30. Votre panier est conservé, revenez à l'ouverture !
                   </p>
                 )}
                 <div className="order-location">
@@ -610,9 +622,9 @@ export default function CartSection() {
                   type="submit"
                   className="btn btn-solid btn-block"
                   id="submitBtn"
-                  disabled={deliveryBlocked || paying}
+                  disabled={deliveryBlocked || paying || closed}
                   style={
-                    deliveryBlocked || paying
+                    deliveryBlocked || paying || closed
                       ? { opacity: 0.5, cursor: 'not-allowed' }
                       : { opacity: 1, cursor: 'pointer' }
                   }
